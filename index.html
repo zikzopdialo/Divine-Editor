@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Двойной редактор</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #ffffff;
+    --surface: #f4f6fb;
+    --surface2: #eaecf4;
+    --border: #d0d5e8;
+    --accent: #3b6ef5;
+    --accent2: #e07a2f;
+    --text: #1a1d2e;
+    --text-muted: #6b748f;
+    --toolbar-h: 46px;
+    --search-h: 40px;
+    --header-h: 52px;
+  }
+
+  body {
+    font-family: 'Manrope', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── HEADER ── */
+  header {
+    height: var(--header-h);
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  header h1 {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    color: var(--accent);
+  }
+  header span { color: var(--text-muted); font-size: 12px; }
+
+  .sync-indicator {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .sync-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: #3ecf6a;
+    box-shadow: 0 0 6px #3ecf6a88;
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* ── MAIN ── */
+  main {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+
+  .pane {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-right: 1px solid var(--border);
+  }
+  .pane:last-child { border-right: none; }
+
+  /* ── PANE HEADER ── */
+  .pane-header {
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+    padding: 0 12px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .pane-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--text-muted);
+  }
+  .pane-badge {
+    font-size: 10px;
+    padding: 2px 7px;
+    border-radius: 20px;
+    font-weight: 600;
+  }
+  .badge-wysiwyg { background: #5b8af722; color: var(--accent); }
+  .badge-html    { background: #f7955b22; color: var(--accent2); }
+
+  /* ── TOOLBAR ── */
+  .toolbar {
+    height: var(--toolbar-h);
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    gap: 2px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    flex-shrink: 0;
+  }
+  .toolbar::-webkit-scrollbar { height: 3px; }
+  .toolbar::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .tb-sep {
+    width: 1px;
+    height: 22px;
+    background: var(--border);
+    margin: 0 4px;
+    flex-shrink: 0;
+  }
+
+  .tb-btn {
+    height: 30px;
+    min-width: 30px;
+    padding: 0 7px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: 'Manrope', sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    transition: background .15s, color .15s;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .tb-btn:hover { background: var(--surface2); color: var(--text); }
+  .tb-btn.active { background: #5b8af722; color: var(--accent); }
+
+  .tb-btn svg { width: 14px; height: 14px; }
+
+  /* ── SEARCH BAR ── */
+  .search-bar {
+    height: var(--search-h);
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    gap: 6px;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .search-bar.hidden { display: none; }
+  .search-input {
+    flex: 1;
+    height: 26px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 0 8px;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    outline: none;
+    min-width: 0;
+  }
+  .search-input:focus { border-color: var(--accent); }
+  .search-input.replace { border-color: var(--accent2); }
+  .search-input.replace:focus { border-color: var(--accent2); }
+  .search-count {
+    font-size: 11px;
+    color: var(--text-muted);
+    min-width: 50px;
+    white-space: nowrap;
+  }
+  .s-btn {
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-family: 'Manrope', sans-serif;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s;
+    white-space: nowrap;
+  }
+  .s-btn:hover { background: var(--surface2); color: var(--text); }
+  .s-btn.danger { border-color: var(--accent2); color: var(--accent2); }
+  .s-btn.danger:hover { background: #f7955b22; }
+
+  /* ── EDITOR AREA ── */
+  .editor-wrap {
+    flex: 1;
+    overflow: auto;
+    position: relative;
+  }
+
+  #wysiwyg {
+    width: 100%;
+    min-height: 100%;
+    padding: 24px 28px;
+    outline: none;
+    font-family: 'Manrope', sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    color: var(--text);
+    background: var(--bg);
+    caret-color: var(--accent);
+  }
+  #wysiwyg h1 { font-size: 2em; font-weight: 700; margin: .6em 0 .3em; color: #fff; }
+  #wysiwyg h2 { font-size: 1.5em; font-weight: 700; margin: .6em 0 .3em; color: #eef; }
+  #wysiwyg h3 { font-size: 1.25em; font-weight: 600; margin: .5em 0 .25em; }
+  #wysiwyg h4 { font-size: 1.1em; font-weight: 600; margin: .4em 0 .2em; color: var(--text-muted); }
+  #wysiwyg mark { background: #fff176; color: #1a1d2e; border-radius: 2px; padding: 0 2px; }
+  #wysiwyg a { color: var(--accent); }
+  #wysiwyg p { margin: .3em 0; }
+
+  /* HTML editor */
+  .html-editor-wrap {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+  }
+
+  .line-numbers {
+    width: 44px;
+    background: var(--surface2);
+    border-right: 1px solid var(--border);
+    padding: 24px 0;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text-muted);
+    text-align: right;
+    padding-right: 10px;
+    overflow: hidden;
+    flex-shrink: 0;
+    user-select: none;
+    pointer-events: none;
+  }
+
+  #html-editor {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    padding: 24px 16px;
+    background: var(--bg);
+    color: var(--text);
+    border: none;
+    outline: none;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    resize: none;
+    tab-size: 2;
+    overflow: auto;
+    white-space: pre;
+  }
+  #html-editor::selection { background: #3b6ef533; }
+
+  /* Highlight overlay */
+  .hl-overlay {
+    position: absolute;
+    top: 0; left: 44px; right: 0; bottom: 0;
+    pointer-events: none;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    padding: 24px 16px;
+    white-space: pre;
+    overflow: hidden;
+    z-index: 1;
+    color: transparent;
+  }
+  .hl-overlay .hl-match {
+    background: #fff17699;
+    border-radius: 2px;
+    outline: 1px solid #e6c60088;
+  }
+  .hl-overlay .hl-match.current {
+    background: #ffc07799;
+    outline-color: var(--accent2);
+  }
+
+  /* ── RESIZER ── */
+  .resizer {
+    width: 5px;
+    background: var(--border);
+    cursor: col-resize;
+    flex-shrink: 0;
+    transition: background .2s;
+  }
+  .resizer:hover, .resizer.dragging { background: var(--accent); }
+
+  /* ── STATUS BAR ── */
+  .status-bar {
+    height: 26px;
+    background: var(--surface2);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 16px;
+    font-size: 11px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+  .status-bar span { color: var(--text); }
+</style>
+</head>
+<body>
+
+<header>
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--accent)">
+    <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+  </svg>
+  <h1>Divine Editor</h1>
+  <div class="sync-indicator">
+    <div class="sync-dot"></div>
+    Синхронизация активна
+  </div>
+</header>
+
+<main>
+  <!-- LEFT: WYSIWYG -->
+  <div class="pane" id="pane-left" style="flex:1">
+    <div class="pane-header">
+      <span class="pane-label">Визуальный редактор</span>
+      <span class="pane-badge badge-wysiwyg">WYSIWYG</span>
+    </div>
+
+    <div class="toolbar" id="tb-wysiwyg">
+      <!-- Headings -->
+      <button class="tb-btn" onclick="fmt('formatBlock','h1')" title="H1">H1</button>
+      <button class="tb-btn" onclick="fmt('formatBlock','h2')" title="H2">H2</button>
+      <button class="tb-btn" onclick="fmt('formatBlock','h3')" title="H3">H3</button>
+      <button class="tb-btn" onclick="fmt('formatBlock','h4')" title="H4">H4</button>
+      <button class="tb-btn" onclick="fmt('formatBlock','p')"  title="Параграф">P</button>
+      <div class="tb-sep"></div>
+      <!-- Basic -->
+      <button class="tb-btn" id="btn-bold"   onclick="fmt('bold')"       title="Жирный">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 4h8a4 4 0 0 1 0 8H6z"/><path d="M6 12h9a4 4 0 0 1 0 8H6z"/></svg>
+      </button>
+      <button class="tb-btn" id="btn-italic" onclick="fmt('italic')"     title="Курсив">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/></svg>
+      </button>
+      <button class="tb-btn" id="btn-underline" onclick="fmt('underline')" title="Подчёркивание">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3v7a6 6 0 0 0 12 0V3"/><line x1="4" y1="21" x2="20" y2="21"/></svg>
+      </button>
+      <button class="tb-btn" id="btn-strike" onclick="fmt('strikeThrough')" title="Зачёркнуто">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><path d="M16 6C16 6 14.5 4 12 4C9.5 4 8 5.5 8 7C8 9.5 12 10 12 10"/><path d="M8 18C8 18 9.5 20 12 20C14.5 20 16 18.5 16 17C16 14.5 12 14 12 14"/></svg>
+      </button>
+      <div class="tb-sep"></div>
+      <!-- Case -->
+      <button class="tb-btn" onclick="changeCase('upper')" title="ВЕРХНИЙ регистр">AA</button>
+      <button class="tb-btn" onclick="changeCase('lower')" title="нижний регистр">aa</button>
+      <button class="tb-btn" onclick="changeCase('title')" title="Каждое Слово">Aa</button>
+      <div class="tb-sep"></div>
+      <!-- Lists -->
+      <button class="tb-btn" onclick="fmt('insertUnorderedList')" title="Маркированный список">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.5" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1.5" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button class="tb-btn" onclick="fmt('insertOrderedList')" title="Нумерованный список">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><path d="M4 6h1v4" stroke-linecap="round"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-2-2-2"/></svg>
+      </button>
+      <div class="tb-sep"></div>
+      <!-- Indent -->
+      <button class="tb-btn" onclick="fmt('indent')"  title="Увеличить отступ">→</button>
+      <button class="tb-btn" onclick="fmt('outdent')" title="Уменьшить отступ">←</button>
+      <div class="tb-sep"></div>
+      <!-- Undo/Redo -->
+      <button class="tb-btn" onclick="fmt('undo')" title="Отменить">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+      </button>
+      <button class="tb-btn" onclick="fmt('redo')" title="Повторить">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+      </button>
+      <div class="tb-sep"></div>
+      <!-- Search toggle -->
+      <button class="tb-btn" onclick="toggleWysSearch()" title="Поиск (Ctrl+F)" id="btn-wys-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </button>
+    </div>
+
+    <!-- Search WYSIWYG -->
+    <div class="search-bar hidden" id="wys-search-bar">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input class="search-input" id="wys-search-input" placeholder="Найти..." oninput="wysSearch()" onkeydown="wysSearchKey(event)">
+      <span class="search-count" id="wys-count"></span>
+      <button class="s-btn" onclick="wysSearchPrev()">↑</button>
+      <button class="s-btn" onclick="wysSearchNext()">↓</button>
+      <button class="s-btn" onclick="toggleWysSearch()">✕</button>
+    </div>
+
+    <div class="editor-wrap">
+      <div id="wysiwyg" contenteditable="true" spellcheck="true">
+        <h1>Добро пожаловать в DualEdit</h1>
+        <p>Редактируйте текст здесь — изменения мгновенно отразятся в HTML-редакторе справа.</p>
+        <h2>Возможности</h2>
+        <p>Вы можете выделить текст и применить <strong>жирное</strong>, <em>курсивное</em> или <u>подчёркнутое</u> форматирование.</p>
+        <h3>Заголовки H1 – H4</h3>
+        <p>Используйте кнопки на панели инструментов для изменения уровня заголовка.</p>
+        <h4>Изменение регистра</h4>
+        <p>Выделите текст и нажмите AA, aa или Aa для смены регистра.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="resizer" id="resizer"></div>
+
+  <!-- RIGHT: HTML -->
+  <div class="pane" id="pane-right" style="flex:1">
+    <div class="pane-header">
+      <span class="pane-label">HTML-редактор</span>
+      <span class="pane-badge badge-html">HTML</span>
+    </div>
+
+    <div class="toolbar">
+      <button class="tb-btn" onclick="htmlInsert('&lt;strong&gt;', '&lt;/strong&gt;')" title="strong">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 4h8a4 4 0 0 1 0 8H6z"/><path d="M6 12h9a4 4 0 0 1 0 8H6z"/></svg>
+      </button>
+      <button class="tb-btn" onclick="htmlInsert('&lt;em&gt;','&lt;/em&gt;')" title="em">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/></svg>
+      </button>
+      <button class="tb-btn" onclick="htmlInsert('&lt;u&gt;','&lt;/u&gt;')" title="u">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3v7a6 6 0 0 0 12 0V3"/><line x1="4" y1="21" x2="20" y2="21"/></svg>
+      </button>
+      <div class="tb-sep"></div>
+      <button class="tb-btn" onclick="htmlInsert('&lt;h1&gt;','&lt;/h1&gt;')">H1</button>
+      <button class="tb-btn" onclick="htmlInsert('&lt;h2&gt;','&lt;/h2&gt;')">H2</button>
+      <button class="tb-btn" onclick="htmlInsert('&lt;h3&gt;','&lt;/h3&gt;')">H3</button>
+      <button class="tb-btn" onclick="htmlInsert('&lt;h4&gt;','&lt;/h4&gt;')">H4</button>
+      <button class="tb-btn" onclick="htmlInsert('&lt;p&gt;','&lt;/p&gt;')">P</button>
+      <div class="tb-sep"></div>
+      <button class="tb-btn" onclick="htmlFormat()" title="Форматировать код">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+        Fmt
+      </button>
+      <div class="tb-sep"></div>
+      <button class="tb-btn" onclick="toggleHtmlSearch()" title="Поиск (Ctrl+F)" id="btn-html-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </button>
+      <button class="tb-btn" onclick="toggleHtmlReplace()" title="Поиск и замена" id="btn-html-replace">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left:-4px"><path d="M4 17v2a2 2 0 0 0 2 2h12"/><polyline points="12 15 16 19 12 23"/><path d="M20 7v-2a2 2 0 0 0-2-2H6"/><polyline points="12 3 8 7 12 11"/></svg>
+      </button>
+    </div>
+
+    <!-- Search HTML -->
+    <div class="search-bar hidden" id="html-search-bar">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input class="search-input" id="html-search-input" placeholder="Найти..." oninput="htmlDoSearch()" onkeydown="htmlSearchKey(event)">
+      <input class="search-input replace" id="html-replace-input" placeholder="Заменить на..." style="display:none">
+      <span class="search-count" id="html-count"></span>
+      <button class="s-btn" onclick="htmlSearchPrev()">↑</button>
+      <button class="s-btn" onclick="htmlSearchNext()">↓</button>
+      <button class="s-btn danger" id="btn-replace-one"  onclick="htmlReplaceOne()"  style="display:none">Заменить</button>
+      <button class="s-btn danger" id="btn-replace-all"  onclick="htmlReplaceAll()"  style="display:none">Все</button>
+      <button class="s-btn" onclick="closeHtmlSearch()">✕</button>
+    </div>
+
+    <div class="html-editor-wrap">
+      <div class="line-numbers" id="line-numbers"></div>
+      <div class="hl-overlay" id="hl-overlay" aria-hidden="true"></div>
+      <textarea id="html-editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+    </div>
+  </div>
+</main>
+
+<div class="status-bar">
+  <span id="st-chars">Символов: <span>0</span></span>
+  <span id="st-words">Слов: <span>0</span></span>
+  <span id="st-lines">Строк HTML: <span>0</span></span>
+  <span style="margin-left:auto; color: var(--text-muted)">Ctrl+F — поиск &nbsp;|&nbsp; Tab — отступ в HTML</span>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  SYNC
+// ═══════════════════════════════════════════════
+const wysiwyg = document.getElementById('wysiwyg');
+const htmlEd  = document.getElementById('html-editor');
+let syncing = false;
+
+function wysToHtml() {
+  if (syncing) return;
+  syncing = true;
+  const html = wysiwyg.innerHTML;
+  htmlEd.value = prettyHtml(html);
+  updateLineNumbers();
+  updateStatus();
+  syncing = false;
+}
+
+function htmlToWys() {
+  if (syncing) return;
+  syncing = true;
+  try { wysiwyg.innerHTML = htmlEd.value; } catch(e) {}
+  updateStatus();
+  syncing = false;
+}
+
+wysiwyg.addEventListener('input', wysToHtml);
+htmlEd.addEventListener('input', () => { htmlToWys(); updateLineNumbers(); hlSearchInHtml(); });
+htmlEd.addEventListener('scroll', syncHlScroll);
+
+// init
+wysToHtml();
+
+// ═══════════════════════════════════════════════
+//  WYSIWYG COMMANDS
+// ═══════════════════════════════════════════════
+function fmt(cmd, val) {
+  wysiwyg.focus();
+  document.execCommand(cmd, false, val || null);
+  wysToHtml();
+  updateActiveButtons();
+}
+
+function changeCase(type) {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed) return;
+  const range = sel.getRangeAt(0);
+  const text = range.toString();
+  let result;
+  if (type === 'upper') result = text.toUpperCase();
+  else if (type === 'lower') result = text.toLowerCase();
+  else result = text.replace(/\b\w/g, c => c.toUpperCase()).replace(/\B\w/g, c => c.toLowerCase());
+  range.deleteContents();
+  range.insertNode(document.createTextNode(result));
+  wysToHtml();
+}
+
+function updateActiveButtons() {
+  ['bold','italic','underline','strikeThrough'].forEach(cmd => {
+    const btn = document.getElementById('btn-' + cmd.toLowerCase().replace('strikethrough','strike'));
+    if (btn) btn.classList.toggle('active', document.queryCommandState(cmd));
+  });
+}
+
+wysiwyg.addEventListener('keyup', updateActiveButtons);
+wysiwyg.addEventListener('mouseup', updateActiveButtons);
+
+// ═══════════════════════════════════════════════
+//  HTML INSERT
+// ═══════════════════════════════════════════════
+function htmlInsert(open, close) {
+  // decode entities
+  const dec = s => s.replace(/&lt;/g,'<').replace(/&gt;/g,'>');
+  const o = dec(open), c = dec(close);
+  const ta = htmlEd;
+  const s = ta.selectionStart, e = ta.selectionEnd;
+  const sel = ta.value.substring(s, e);
+  const newText = o + sel + c;
+  ta.setRangeText(newText, s, e, 'end');
+  ta.dispatchEvent(new Event('input'));
+}
+
+// ═══════════════════════════════════════════════
+//  HTML PRETTY PRINT
+// ═══════════════════════════════════════════════
+function prettyHtml(html) {
+  let result = '';
+  let indent = 0;
+  const INLINE = new Set(['a','abbr','acronym','b','bdo','big','br','cite','code','dfn','em','i','img','input','kbd','label','map','object','output','q','samp','select','small','span','strong','sub','sup','textarea','time','tt','u','var','button','s','del','ins','mark','wbr']);
+  const VOID   = new Set(['area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr']);
+
+  // tokenize
+  const tokens = [];
+  let rest = html.trim();
+  while (rest.length) {
+    const tagMatch = rest.match(/^<(!--[\s\S]*?--|[^>]*)>/);
+    if (tagMatch) {
+      tokens.push({ type: 'tag', raw: tagMatch[0], inner: tagMatch[1] });
+      rest = rest.slice(tagMatch[0].length);
+    } else {
+      const idx = rest.indexOf('<');
+      if (idx === -1) { tokens.push({ type: 'text', raw: rest }); break; }
+      tokens.push({ type: 'text', raw: rest.slice(0, idx) });
+      rest = rest.slice(idx);
+    }
+  }
+
+  tokens.forEach(tok => {
+    if (tok.type === 'text') {
+      const t = tok.raw.replace(/\n\s*/g,' ').trim();
+      if (t) result += '  '.repeat(indent) + t + '\n';
+      return;
+    }
+    const inner = tok.inner || '';
+    const isClose = inner.startsWith('/');
+    const isSelf  = inner.endsWith('/');
+    const isComment = inner.startsWith('!');
+    const tagName = (inner.match(/^\/?([\w-]+)/) || [])[1] || '';
+    const tl = tagName.toLowerCase();
+    const isInline = INLINE.has(tl);
+
+    if (isComment) { result += '  '.repeat(indent) + tok.raw + '\n'; return; }
+    if (isSelf || VOID.has(tl)) { result += '  '.repeat(indent) + tok.raw + '\n'; return; }
+    if (isClose) { indent = Math.max(0, indent - 1); result += '  '.repeat(indent) + tok.raw + '\n'; return; }
+    // open
+    result += '  '.repeat(indent) + tok.raw + '\n';
+    if (!isInline) indent++;
+  });
+
+  return result.trimEnd();
+}
+
+// ═══════════════════════════════════════════════
+//  HTML FORMAT BUTTON
+// ═══════════════════════════════════════════════
+function htmlFormat() {
+  htmlEd.value = prettyHtml(htmlEd.value);
+  updateLineNumbers();
+  htmlToWys();
+}
+
+// ═══════════════════════════════════════════════
+//  LINE NUMBERS
+// ═══════════════════════════════════════════════
+const lineNumEl = document.getElementById('line-numbers');
+function updateLineNumbers() {
+  const lines = htmlEd.value.split('\n').length;
+  lineNumEl.innerHTML = Array.from({length: lines}, (_,i) => `<div>${i+1}</div>`).join('');
+  document.querySelector('#st-lines span').textContent = lines;
+}
+
+htmlEd.addEventListener('scroll', () => {
+  lineNumEl.scrollTop = htmlEd.scrollTop;
+});
+
+// ═══════════════════════════════════════════════
+//  STATUS BAR
+// ═══════════════════════════════════════════════
+function updateStatus() {
+  const txt = wysiwyg.innerText;
+  document.querySelector('#st-chars span').textContent = txt.length;
+  document.querySelector('#st-words span').textContent = txt.trim() ? txt.trim().split(/\s+/).length : 0;
+}
+
+// ═══════════════════════════════════════════════
+//  TAB IN HTML EDITOR
+// ═══════════════════════════════════════════════
+htmlEd.addEventListener('keydown', e => {
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const s = htmlEd.selectionStart;
+    htmlEd.setRangeText('  ', s, s, 'end');
+    htmlEd.dispatchEvent(new Event('input'));
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'f') { e.preventDefault(); toggleHtmlSearch(); }
+});
+
+wysiwyg.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'f') { e.preventDefault(); toggleWysSearch(); }
+});
+
+// ═══════════════════════════════════════════════
+//  WYSIWYG SEARCH
+// ═══════════════════════════════════════════════
+let wysMatches = [], wysIdx = 0;
+
+function toggleWysSearch() {
+  const bar = document.getElementById('wys-search-bar');
+  bar.classList.toggle('hidden');
+  if (!bar.classList.contains('hidden')) document.getElementById('wys-search-input').focus();
+  else clearWysHighlights();
+}
+
+function wysSearch() {
+  clearWysHighlights();
+  const q = document.getElementById('wys-search-input').value;
+  const cnt = document.getElementById('wys-count');
+  if (!q) { cnt.textContent = ''; return; }
+
+  const walker = document.createTreeWalker(wysiwyg, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  let n;
+  while ((n = walker.nextNode())) nodes.push(n);
+
+  wysMatches = [];
+  const qL = q.toLowerCase();
+  nodes.forEach(node => {
+    const text = node.textContent;
+    let idx = 0;
+    while (true) {
+      const i = text.toLowerCase().indexOf(qL, idx);
+      if (i === -1) break;
+      wysMatches.push({ node, start: i, end: i + q.length });
+      idx = i + 1;
+    }
+  });
+
+  // wrap in mark
+  wysMatches.forEach((m, i) => {
+    const range = document.createRange();
+    range.setStart(m.node, m.start);
+    range.setEnd(m.node, m.end);
+    const mark = document.createElement('mark');
+    mark.dataset.wysMatch = i;
+    range.surroundContents(mark);
+  });
+
+  // re-collect mark elements
+  wysMatches = Array.from(wysiwyg.querySelectorAll('mark[data-wys-match]'));
+  wysIdx = 0;
+  wysHighlightCurrent();
+  cnt.textContent = wysMatches.length ? `${wysIdx+1}/${wysMatches.length}` : 'Не найдено';
+}
+
+function wysHighlightCurrent() {
+  wysMatches.forEach((m,i) => m.style.outline = i===wysIdx ? '2px solid var(--accent2)' : 'none');
+  if (wysMatches[wysIdx]) wysMatches[wysIdx].scrollIntoView({block:'nearest'});
+  document.getElementById('wys-count').textContent = wysMatches.length ? `${wysIdx+1}/${wysMatches.length}` : 'Не найдено';
+}
+
+function wysSearchNext() { if (!wysMatches.length) return; wysIdx=(wysIdx+1)%wysMatches.length; wysHighlightCurrent(); }
+function wysSearchPrev() { if (!wysMatches.length) return; wysIdx=(wysIdx-1+wysMatches.length)%wysMatches.length; wysHighlightCurrent(); }
+
+function wysSearchKey(e) {
+  if (e.key==='Enter')  { e.shiftKey ? wysSearchPrev() : wysSearchNext(); }
+  if (e.key==='Escape') toggleWysSearch();
+}
+
+function clearWysHighlights() {
+  wysiwyg.querySelectorAll('mark[data-wys-match]').forEach(m => {
+    const parent = m.parentNode;
+    while (m.firstChild) parent.insertBefore(m.firstChild, m);
+    parent.removeChild(m);
+  });
+  wysiwyg.normalize();
+  wysMatches = [];
+}
+
+// ═══════════════════════════════════════════════
+//  HTML SEARCH & REPLACE
+// ═══════════════════════════════════════════════
+let htmlMatches = [], htmlIdx = 0, htmlReplaceMode = false;
+
+function toggleHtmlSearch() {
+  htmlReplaceMode = false;
+  const bar = document.getElementById('html-search-bar');
+  const rep = document.getElementById('html-replace-input');
+  const btnR = document.getElementById('btn-replace-one');
+  const btnRa = document.getElementById('btn-replace-all');
+  rep.style.display = 'none';
+  btnR.style.display = 'none';
+  btnRa.style.display = 'none';
+  const wasHidden = bar.classList.contains('hidden');
+  bar.classList.toggle('hidden');
+  if (wasHidden) document.getElementById('html-search-input').focus();
+  else { closeHtmlSearch(); return; }
+  htmlDoSearch();
+}
+
+function toggleHtmlReplace() {
+  htmlReplaceMode = true;
+  const bar = document.getElementById('html-search-bar');
+  const rep = document.getElementById('html-replace-input');
+  const btnR = document.getElementById('btn-replace-one');
+  const btnRa = document.getElementById('btn-replace-all');
+  bar.classList.remove('hidden');
+  rep.style.display = '';
+  btnR.style.display = '';
+  btnRa.style.display = '';
+  document.getElementById('html-search-input').focus();
+  htmlDoSearch();
+}
+
+function closeHtmlSearch() {
+  document.getElementById('html-search-bar').classList.add('hidden');
+  clearHlOverlay();
+  htmlMatches = [];
+}
+
+function htmlDoSearch() {
+  const q = document.getElementById('html-search-input').value;
+  htmlMatches = [];
+  if (!q) { clearHlOverlay(); document.getElementById('html-count').textContent = ''; return; }
+  const text = htmlEd.value;
+  const qL = q.toLowerCase();
+  const tL = text.toLowerCase();
+  let i = 0;
+  while (true) {
+    const idx = tL.indexOf(qL, i);
+    if (idx === -1) break;
+    htmlMatches.push(idx);
+    i = idx + 1;
+  }
+  if (htmlIdx >= htmlMatches.length) htmlIdx = 0;
+  document.getElementById('html-count').textContent = htmlMatches.length ? `${htmlIdx+1}/${htmlMatches.length}` : 'Не найдено';
+  hlSearchInHtml();
+  scrollToHtmlMatch();
+}
+
+function hlSearchInHtml() {
+  const q = document.getElementById('html-search-input').value;
+  const overlay = document.getElementById('hl-overlay');
+  if (!q || !htmlMatches.length) { clearHlOverlay(); return; }
+  let text = htmlEd.value;
+  const qLen = q.length;
+  let result = '';
+  let pos = 0;
+  htmlMatches.forEach((mIdx, i) => {
+    result += escHtml(text.slice(pos, mIdx));
+    result += `<span class="hl-match${i===htmlIdx?' current':''}">${escHtml(text.slice(mIdx, mIdx+qLen))}</span>`;
+    pos = mIdx + qLen;
+  });
+  result += escHtml(text.slice(pos));
+  overlay.innerHTML = result;
+}
+
+function clearHlOverlay() { document.getElementById('hl-overlay').innerHTML = ''; }
+
+function syncHlScroll() {
+  const overlay = document.getElementById('hl-overlay');
+  overlay.scrollTop  = htmlEd.scrollTop;
+  overlay.scrollLeft = htmlEd.scrollLeft;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function htmlSearchNext() {
+  if (!htmlMatches.length) return;
+  htmlIdx = (htmlIdx+1) % htmlMatches.length;
+  document.getElementById('html-count').textContent = `${htmlIdx+1}/${htmlMatches.length}`;
+  hlSearchInHtml();
+  scrollToHtmlMatch();
+}
+function htmlSearchPrev() {
+  if (!htmlMatches.length) return;
+  htmlIdx = (htmlIdx-1+htmlMatches.length) % htmlMatches.length;
+  document.getElementById('html-count').textContent = `${htmlIdx+1}/${htmlMatches.length}`;
+  hlSearchInHtml();
+  scrollToHtmlMatch();
+}
+
+function scrollToHtmlMatch() {
+  if (!htmlMatches.length) return;
+  const pos = htmlMatches[htmlIdx];
+  const lines = htmlEd.value.slice(0, pos).split('\n');
+  const lineH = parseInt(getComputedStyle(htmlEd).lineHeight);
+  htmlEd.scrollTop = (lines.length - 3) * lineH;
+  htmlEd.selectionStart = pos;
+  htmlEd.selectionEnd = pos + document.getElementById('html-search-input').value.length;
+  syncHlScroll();
+}
+
+function htmlSearchKey(e) {
+  if (e.key==='Enter')  { e.shiftKey ? htmlSearchPrev() : htmlSearchNext(); }
+  if (e.key==='Escape') closeHtmlSearch();
+}
+
+function htmlReplaceOne() {
+  if (!htmlMatches.length) return;
+  const q = document.getElementById('html-search-input').value;
+  const r = document.getElementById('html-replace-input').value;
+  const pos = htmlMatches[htmlIdx];
+  htmlEd.value = htmlEd.value.slice(0, pos) + r + htmlEd.value.slice(pos + q.length);
+  htmlEd.dispatchEvent(new Event('input'));
+  htmlDoSearch();
+}
+
+function htmlReplaceAll() {
+  const q = document.getElementById('html-search-input').value;
+  const r = document.getElementById('html-replace-input').value;
+  if (!q) return;
+  const count = htmlMatches.length;
+  htmlEd.value = htmlEd.value.split(q).join(r);
+  htmlEd.dispatchEvent(new Event('input'));
+  htmlDoSearch();
+  document.getElementById('html-count').textContent = `Заменено: ${count}`;
+}
+
+// ═══════════════════════════════════════════════
+//  RESIZER
+// ═══════════════════════════════════════════════
+const resizer   = document.getElementById('resizer');
+const paneLeft  = document.getElementById('pane-left');
+const paneRight = document.getElementById('pane-right');
+let isResizing  = false;
+
+resizer.addEventListener('mousedown', e => {
+  isResizing = true;
+  resizer.classList.add('dragging');
+  document.body.style.userSelect = 'none';
+  document.body.style.cursor = 'col-resize';
+});
+
+document.addEventListener('mousemove', e => {
+  if (!isResizing) return;
+  const container = document.querySelector('main');
+  const rect = container.getBoundingClientRect();
+  const offset = e.clientX - rect.left;
+  const total = rect.width - 5;
+  const leftPct = Math.max(20, Math.min(80, (offset / total) * 100));
+  paneLeft.style.flex  = 'none';
+  paneRight.style.flex = 'none';
+  paneLeft.style.width  = leftPct + '%';
+  paneRight.style.width = (100 - leftPct) + '%';
+});
+
+document.addEventListener('mouseup', () => {
+  if (isResizing) {
+    isResizing = false;
+    resizer.classList.remove('dragging');
+    document.body.style.userSelect = '';
+    document.body.style.cursor = '';
+  }
+});
+
+// init line numbers
+updateLineNumbers();
+updateStatus();
+</script>
+</body>
+</html>
